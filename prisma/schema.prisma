@@ -1,0 +1,138 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  consents Consent[]
+  uploads  Upload[]
+  orders   Order[]
+  jobs     Job[]
+}
+
+model Consent {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  ipHash         String
+  userAgent      String
+  consentVersion String
+  acceptedA      Boolean  @default(false) // Photo rights
+  acceptedB      Boolean  @default(false) // Artwork rights
+  acceptedC      Boolean  @default(false) // Optional marketing
+  
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Upload {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  fileKey   String   @unique
+  fileName  String
+  mimeType  String
+  size      Int
+  expiresAt DateTime
+  
+  createdAt DateTime @default(now())
+
+  jobs      Job[]
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  stripeSessionId String?
+  checkoutProvider String  @default("mock") // mock, stripe, iyzico, paypal, paytr
+  
+  paid            Boolean  @default(false)
+  amount          Int      // in cents
+  currency        String   @default("USD")
+  
+  productType     String   // digital, print, canvas
+  size            String?  // 12x18, 18x24, 24x36
+  frameOption     String?  // none, white, black
+  
+  shippingName    String?
+  shippingAddress String?
+  shippingCity    String?
+  shippingState   String?
+  shippingZip     String?
+  shippingCountry String?
+  
+  trackingNumber  String?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  jobs            Job[]
+
+  @@index([userId])
+  @@index([stripeSessionId])
+}
+
+model Job {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  uploadId  String
+  upload    Upload   @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  
+  orderId   String?
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  
+  productId String   // Theme/product selected
+  styleId   String   // Art style selected
+  model     String   @default("gemini-2.5-flash-image") // AI model used
+  
+  status    String   @default("queued") // queued, processing, completed, failed
+  progress  Int      @default(0)
+  message   String?
+  error     String?
+  
+  outputKey String?  // Storage key for generated image
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([uploadId])
+}
+
+model RateLimit {
+  id        String   @id @default(cuid())
+  ipHash    String   @unique
+  count     Int      @default(0)
+  resetAt   DateTime
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ipHash])
+  @@index([resetAt])
+}
